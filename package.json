@@ -1,0 +1,44 @@
+{
+  "name": "undo-redo-versions",
+  "version": "0.1.0",
+  "description": "Generic undo/redo + version-history engine — an append-only event log over snapshots of any type",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "vitest"
+  },
+  "keywords": [
+    "undo",
+    "redo",
+    "history",
+    "versions",
+    "event-log",
+    "snapshot",
+    "typescript"
+  ],
+  "author": "Ryan Williams",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/runsascoded/undo-redo-versions"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "vitest": "^4.0.18"
+  }
+}
