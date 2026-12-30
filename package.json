@@ -1,7 +1,7 @@
 {
   "name": "undo-redo-versions",
-  "version": "0.1.0-dist.ffcc5bd",
-  "description": "Generic undo/redo + version-history engine — an append-only event log over snapshots of any type",
+  "version": "0.2.0-dist.38a0e26",
+  "description": "Generic undo/redo + version history: an event log over snapshots of any type, with a React hook",
   "type": "module",
   "main": "./index.cjs",
   "module": "./index.js",
@@ -11,6 +11,11 @@
       "types": "./index.d.ts",
       "import": "./index.js",
       "require": "./index.cjs"
+    },
+    "./react": {
+      "types": "./react.d.ts",
+      "import": "./react.js",
+      "require": "./react.cjs"
     }
   },
   "keywords": [
@@ -20,6 +25,7 @@
     "versions",
     "event-log",
     "snapshot",
+    "react",
     "typescript"
   ],
   "author": "Ryan Williams",
@@ -27,5 +33,13 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/runsascoded/undo-redo-versions"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   }
 }
