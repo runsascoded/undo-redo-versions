@@ -31,7 +31,10 @@ jobs:
       - if: matrix.react != '19'
         run: pnpm add -D react@${{ matrix.react }} react-dom@${{ matrix.react }} @types/react@${{ matrix.react }} @types/react-dom@${{ matrix.react }}
       - name: Check the React version
-        run: node -e "const { version } = require('react'); console.log(version); process.exit(version.startsWith('${{ matrix.react }}.') ? 0 : 1)"
+        run: |
+          v=$(node -p "require('react').version")
+          echo "$v"
+          [ "${v%%.*}" = "${{ matrix.react }}" ]
       - run: pnpm run typecheck
       - run: pnpm run build
       - run: pnpm run test
