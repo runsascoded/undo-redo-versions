@@ -1,58 +1,95 @@
 # undo-redo-versions
 
-A generic undo/redo + version-history engine — an append-only event log over
-snapshots of any type `T`.
+Generic undo/redo + version history: a log of events over snapshots of any type `T`.
 
 Undo/redo and version history are two views of **one log**:
 
-- **undo / redo** navigate the log's tip
-- **restore** jumps to any past event — by *appending* a new event, never rewinding
+- **undo / redo** move the log's tip
+- **restore** jumps to any past event, by *appending* a new event, never rewinding
 
-Nothing is ever destroyed: `undo` marks an event (doesn't delete it); a new edit
-while events sit undone marks that redo branch *abandoned* (doesn't truncate);
-`restoreTo` appends. So the full history is always recoverable, and a version
-panel is just the log rendered as a timeline.
+Undo marks an event (doesn't delete it), and an edit made while events sit undone marks that redo branch *abandoned* (doesn't truncate it). So the full history is always recoverable, and a version panel is just the log rendered as a timeline. Only a [`limit`](#limits) ever removes events.
 
-Each event stores a whole snapshot, so the "current" state is a single lookup —
-no diffs, no materialized state. Every function is pure: it takes a `History<T>`
-and returns a new one.
-
-## Usage
+## `Timeline`
 
 ```ts
-import {
-  createHistory, appendEvent, undo, redo, restoreTo, currentSnapshot,
-} from 'undo-redo-versions'
+import { Timeline } from 'undo-redo-versions'
 
-let h = createHistory({ count: 0 })   // History<{count:number}>
-h = appendEvent(h, { count: 1 })
-h = appendEvent(h, { count: 2 })
-currentSnapshot(h)                    // { count: 2 }
+const t = Timeline.create({ count: 0 })
+t.append({ count: 1 })
+t.append({ count: 2 })
+t.current            // { count: 2 }
 
-h = undo(h)
-currentSnapshot(h)                    // { count: 1 }
-h = redo(h)
-currentSnapshot(h)                    // { count: 2 }
+t.undo()             // { count: 1 }: the new current snapshot, or `undefined` if there was nothing to undo
+t.redo()             // { count: 2 }
 
-h = restoreTo(h, 1)                   // jump back to event #1 (appends a 'restore' event)
-currentSnapshot(h)                    // { count: 0 }
+t.restoreTo(1)       // { count: 0 }: jumps back to event #1 (appends a 'restore' event)
+t.undo()             // { count: 2 }: a restore can be undone too
 ```
 
-## API
-
-| function | description |
+| member | description |
 |---|---|
-| `createHistory(snapshot, kind?, label?)` | a fresh log with one event |
-| `appendEvent(history, snapshot, kind?, label?)` | append; abandons the redo branch |
-| `undo(history)` / `redo(history)` | navigate the tip (redo is LIFO) |
-| `restoreTo(history, id, label?)` | append a `restore` event for event `id` |
-| `currentSnapshot(history)` | the current snapshot (`topActiveEvent`'s) |
-| `topActiveEvent(history)` | the current event |
-| `canUndo(history)` / `canRedo(history)` | booleans |
+| `Timeline.create(snapshot, options?, kind?, label?)` | a fresh log with one event |
+| `Timeline.from(log, options?)` | resume a [persisted](#persistence) log |
+| `append(snapshot, kind?, label?)` | add an event; abandons the redo branch |
+| `undo()` / `redo()` | move the tip (redo is LIFO); return the new current snapshot, or `undefined` |
+| `restoreTo(id, label?)` | append a `restore` event with event `id`'s snapshot |
+| `reset(snapshot, kind?, label?)` / `load(log)` | start over, or switch to another log, in place |
+| `current` / `top` | the current snapshot / its event |
+| `canUndo` / `canRedo` | booleans |
+| `events()` | every event's metadata, oldest first; the same array until the next change |
+| `snapshot(id)` | any event's snapshot |
+| `toJSON()` | the persisted form |
+| `subscribe(listener)` / `version` | called after each change / bumps on each change, for `useSyncExternalStore` |
 
-`HistoryEvent<T>` carries `id`, `ts`, `kind`, `snapshot`, `undoneAt`,
-`abandonedAt`, and an optional `label`. `undoneAt` / `abandonedAt` are monotonic
-op-markers (not timestamps) — collision-free, deterministic ordering.
+An event (`EventMeta`) has an `id`, `ts`, `kind`, `undoneAt`, `abandonedAt` and an optional `label`. `undoneAt` and `abandonedAt` are monotonic op-markers, not timestamps, so ordering is collision-free and deterministic.
+
+### Cost
+
+Undo, redo and append take constant time (amortized), however long the history. Time per operation (`pnpm bench`, median of three runs; Node 26, Apple M4):
+
+| events | undo, redo | append | append at `limit` |
+|---|---|---|---|
+| 100 | 58 ns | 1.0 µs | 1.0 µs |
+| 1,000 | 53 ns | 1.3 µs | 1.0 µs |
+| 10,000 | 55 ns | 1.0 µs | 1.1 µs |
+| 100,000 | 52 ns | 1.2 µs | 1.5 µs |
+
+### Persistence
+
+`toJSON()` gives an array of `HistoryEvent<T>`: each event with its `snapshot` inline.
+
+```ts
+sessionStorage.setItem('log', JSON.stringify(t))
+const resumed = Timeline.from<Doc>(JSON.parse(sessionStorage.getItem('log')!))
+```
+
+In memory, consecutive snapshots share whatever parts your updates left alone. JSON writes each one out in full, so consider a `limit` for logs you persist.
+
+### Limits
+
+```ts
+const t = Timeline.create(doc, { limit: 100 })
+t.append(doc2, 'edit', 'v1')  // a named version
+```
+
+`limit` caps the number of events kept. An append past it drops abandoned events, longest-abandoned first, then the oldest active ones. Undo then stops at the oldest event left.
+
+The current event and labeled ones are never dropped, so a log with many named versions can exceed its limit. The label `restoreTo` gives by default (`Restored #3`) doesn't count as a name.
+
+### Stores
+
+Snapshots live in a `SnapshotStore<T>`. The default, `refStore()`, keeps references in a `Map`. Pass another as `store`, e.g. to keep deltas:
+
+```ts
+interface SnapshotStore<T> {
+  /** `prev`: the id of the event before this one in the log */
+  put(id: number, snapshot: T, prev: number | undefined): void
+  get(id: number): T
+  delete(id: number): void
+}
+```
+
+A store belongs to one timeline.
 
 ## License
 
