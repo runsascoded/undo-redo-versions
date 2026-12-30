@@ -108,7 +108,7 @@ The hook watches `value`, rather than wrapping `onChange`. So it works with any 
 | option | default | description |
 |---|---|---|
 | `equals` | `Object.is` | whether two values are the same |
-| `debounce` | `250` | ms; changes closer together than this are one step. `0`: every change is a step |
+| `debounce` | `250` | ms; changes closer together than this are one step. `0`: every change is a step, best when all controls report [gestures](#gestures) |
 | `initial` | | a log (or `Timeline`) to resume |
 | `onChange` | | called with the timeline after each step, undo, redo, restore, reset and load |
 | `store`, `limit` | | as for [`Timeline`](#timeline) |
@@ -148,6 +148,8 @@ A drag, a held key or a color picker makes many changes that should be one step,
 Gestures nest: the step is committed when the outermost one ends. If the value is back where it started, there's no step. If the component unmounts mid-gesture, the step is committed then.
 
 The commit comes 50 ms after the end, since the gesture's last value may not have rendered yet. Undo, redo, `flush`, another gesture and unmounting don't wait. An unrelated change within those 50 ms joins the gesture's step.
+
+**If everything that edits `value` reports its gestures, pass `debounce: 0`.** Each change outside a gesture is then a single deliberate edit (a preset chosen, a button clicked), and so its own step. With the default, two of those within 250 ms become one, and undo takes back both. Keep a debounce if anything makes runs of changes without reporting a gesture: a plain text field would get a step per keystroke.
 
 ### Persisting
 
