@@ -215,3 +215,25 @@ Use `@testing-library/react` with happy-dom, and fake timers for the debounce. U
 
 [hudcostreets/tk]: https://github.com/hudcostreets/tk
 [hudcostreets/path]: https://github.com/hudcostreets/path
+
+## Outcome (2026-12-29)
+
+Phases 1 and 2 are built, as version 0.2.0: `src/timeline.ts`, `src/store.ts` and `src/react.ts`, with 99 tests. The pure functions are gone, with no wrappers. Phase 3 is the consumers'.
+
+Where it differs from the spec, or adds to it:
+
+- **A gesture is committed 50 ms after its end, not at it.** The last `pointermove`'s value often hasn't rendered when `pointerup` arrives, and a handler can set the final value and end the gesture together. In Chromium, 20 drags committed at their ends made 25 to 32 steps, on React 18 and 19 both. With the 50 ms they made 20. Undo, redo, `flush`, another gesture and unmounting commit at once. The cost: an edit made in the same handler, just after ending a gesture (tk-gradient's `finish(); onChange(…)`), joins that gesture's step if the gesture had changed anything.
+- **`load(log)`**, on `Timeline` and the hook, switches to another log and sets its current value. mortgage-viz needs it to open a saved schedule with that schedule's history, which `reset(value)` can't do. `Timeline.reset` is new too, so `reset` keeps the same `Timeline`.
+- **`canUndo` and `canRedo` count a pending change**, since `undo` commits it and then undoes it. Otherwise ↶ would be disabled for the first 250 ms after the first edit, and tk-gradient, which checks `canUndo` before calling `undo`, would ignore ⌘Z.
+- **`onChange` also fires on `reset` and `load`.** Otherwise a persisted log would stay the previous document's until the next edit.
+- **`restoreTo`'s default label (`Restored #3`) doesn't protect an event from `limit`.** By the letter of the spec, every restore would be kept forever.
+- **Abandoned events are dropped longest-abandoned first**, not lowest id first: that's what takes constant time, and it matches how stale they are. The current event is never dropped. `Timeline.from` and `load` don't trim: the next append does.
+- **`setValue` can be slower than repeated undos** (a router's transition, say). The hook keeps the snapshots it has sent but not yet seen rendered, so an earlier undo's value arriving after a later undo isn't taken for an edit.
+- **The stacks are linked lists of entries**, not arrays of ids, so `limit` can drop an event from the middle in constant time. Event metadata is replaced rather than mutated, so it can be compared by reference. The next op-marker is read off the stacks, so it's the same after a reload.
+- `from` and `load` reject a log with nothing current, or with ids out of order.
+
+Checked:
+- 60,000 random operations gave the same logs as 0.1.0's engine, op-markers included. `limit` matched a naive model over as many.
+- The hook's tests pass on React 18 and 19.
+- In Chromium, on both: drags, ⌘Z and ⇧⌘Z through the README's listener, ⌘Z left alone in text fields, and ⌘Z right after a drag undoing that drag.
+- `pnpm bench`: see the README's table.
