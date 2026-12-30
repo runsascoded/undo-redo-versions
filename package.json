@@ -1,6 +1,6 @@
 {
   "name": "undo-redo-versions",
-  "version": "0.2.0-dist.db78442",
+  "version": "0.2.0-dist.46488d6",
   "description": "Generic undo/redo + version history: an event log over snapshots of any type, with a React hook",
   "type": "module",
   "main": "./index.cjs",
