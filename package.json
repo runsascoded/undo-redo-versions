@@ -25,7 +25,8 @@
     "bench": "tsup && node bench/timeline.mjs",
     "build": "tsup",
     "dev": "tsup --watch",
-    "test": "vitest"
+    "test": "vitest",
+    "typecheck": "tsc"
   },
   "keywords": [
     "undo",

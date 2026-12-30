@@ -13,6 +13,11 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        react: ['18', '19']  # The peer range is `>=18`; the lockfile has 19
+    name: build-and-test (React ${{ matrix.react }})
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -23,6 +28,11 @@ jobs:
           node-version: '20'
           cache: 'pnpm'
       - run: pnpm install
+      - if: matrix.react != '19'
+        run: pnpm add -D react@${{ matrix.react }} react-dom@${{ matrix.react }} @types/react@${{ matrix.react }} @types/react-dom@${{ matrix.react }}
+      - name: Check the React version
+        run: node -e "const { version } = require('react'); console.log(version); process.exit(version.startsWith('${{ matrix.react }}.') ? 0 : 1)"
+      - run: pnpm run typecheck
       - run: pnpm run build
       - run: pnpm run test
 
